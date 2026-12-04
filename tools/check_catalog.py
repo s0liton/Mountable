@@ -2,7 +2,7 @@
 """Validate the Mountable image catalog.
 
 Usage:
-    check_catalog.py [--online] [--jobs N] [--timeout SEC] [CATALOG]
+    check_catalog.py [--online] [--jobs N] [--timeout SEC] [--retries N] [CATALOG]
 
 Without flags only the structure of the JSON file is checked, including the
 optional "family" field: entries of one family must be adjacent, share
@@ -22,7 +22,9 @@ every entry is additionally checked against its download server:
     recorded in the gzip trailer (modulo 4 GiB).
 
 Only the first bytes of each image (and the end of zip and gz files) are
-fetched; checksums are not recomputed.
+fetched; checksums are not recomputed. An image that fails is tried again
+--retries times, because download redirectors now and then pick a mirror
+that refuses the request.
 The exit status is 0 if everything passed and 1 otherwise.
 """
 
@@ -36,6 +38,7 @@ import os
 import re
 import struct
 import sys
+import time
 import urllib.error
 import urllib.request
 import zlib
@@ -521,6 +524,17 @@ def check_online(image, timeout):
     return problems
 
 
+def check_with_retries(image, timeout, retries, pause=10.0):
+    """check_online(), repeated after a pause while it reports problems."""
+    problems = check_online(image, timeout)
+    for _ in range(retries):
+        if not problems:
+            break
+        time.sleep(pause)
+        problems = check_online(image, timeout)
+    return problems
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Validate the image catalog.")
     parser.add_argument("catalog", nargs="?", default=DEFAULT_CATALOG,
@@ -531,6 +545,8 @@ def main(argv=None):
                         help="parallel connections for --online (default: 8)")
     parser.add_argument("--timeout", type=float, default=45.0,
                         help="network timeout in seconds (default: 45)")
+    parser.add_argument("--retries", type=int, default=2,
+                        help="extra attempts for an image that fails (default: 2)")
     args = parser.parse_args(argv)
 
     try:
@@ -561,7 +577,8 @@ def main(argv=None):
 
     failed = 0
     with concurrent.futures.ThreadPoolExecutor(max(1, args.jobs)) as pool:
-        results = pool.map(lambda image: check_online(image, args.timeout), images)
+        results = pool.map(
+            lambda image: check_with_retries(image, args.timeout, args.retries), images)
         for image, problems in zip(images, results):
             if problems:
                 failed += 1

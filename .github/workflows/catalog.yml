@@ -1,0 +1,107 @@
+# Keeps catalog/catalog.json current. Four times a day it
+#
+#   1. runs tools/update_catalog.py, which rereads the publishers' release
+#      directories and checksum files and rewrites the entries that changed,
+#   2. commits the result to main, which is where the app fetches the catalog
+#      from, and
+#   3. runs tools/check_catalog.py --online over every entry.
+#
+# An update that would shrink the catalog by more than five entries is not
+# pushed. The run fails if a publisher's server could not be read or an entry no
+# longer matches its download, with the entries listed in the run's summary.
+# Entries of distributions the update script does not know are only checked,
+# never changed, so a failure there needs a fix by hand.
+#
+# The commit is pushed with the workflow's own token. If main is a protected
+# branch, allow GitHub Actions to bypass the protection or the push is refused.
+name: Refresh the catalog
+
+on:
+  schedule:
+    - cron: "23 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    # Scheduled runs are for the main repository, not for forks.
+    if: github.event_name == 'workflow_dispatch' || github.repository == 's0liton/Mountable'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - name: Update the entries
+        id: update
+        run: |
+          set -o pipefail
+          if python3 tools/update_catalog.py | tee "$RUNNER_TEMP/update.txt"; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+          # The script only writes a catalog that passes this check.
+          python3 tools/check_catalog.py
+
+      - name: Commit the changes
+        run: |
+          if git diff --quiet -- catalog/catalog.json; then
+            echo "The catalog is unchanged."
+            exit 0
+          fi
+          # An update that loses many entries at once is a fault in the update,
+          # not news from the publishers; leave it for a person to look at.
+          git show HEAD:catalog/catalog.json > "$RUNNER_TEMP/before.json"
+          python3 - "$RUNNER_TEMP/before.json" catalog/catalog.json <<'PY'
+          import json, sys
+          before, after = (len(json.load(open(path))["images"]) for path in sys.argv[1:])
+          print(f"{before} images before, {after} after")
+          if after < before - 5:
+              sys.exit("::error::The update would remove too many entries; nothing was pushed.")
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Refresh the catalog" -- catalog/catalog.json
+          git push origin HEAD:main
+
+      - name: Check every download
+        id: check
+        run: |
+          set -o pipefail
+          if python3 tools/check_catalog.py --online --jobs 8 | tee "$RUNNER_TEMP/check.txt"; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Report
+        if: always()
+        env:
+          UPDATED: ${{ steps.update.outputs.ok }}
+          CHECKED: ${{ steps.check.outputs.ok }}
+        run: |
+          {
+            if [ "$UPDATED" != true ] && [ -f "$RUNNER_TEMP/update.txt" ]; then
+              echo "### Sources that could not be read"
+              echo '```'
+              grep -B1 -E '^  (left unchanged|skipped)|^FAIL' "$RUNNER_TEMP/update.txt" | grep -v '^--$' || true
+              echo '```'
+            fi
+            if [ -f "$RUNNER_TEMP/check.txt" ]; then
+              echo "### Download check"
+              echo '```'
+              grep -A3 '^FAIL' "$RUNNER_TEMP/check.txt" | grep -v -e '^ok ' -e '^--$' || true
+              tail -n 1 "$RUNNER_TEMP/check.txt"
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$UPDATED" != true ] || [ "$CHECKED" != true ]; then
+            echo "::error::The catalog needs attention; see the run summary."
+            exit 1
+          fi

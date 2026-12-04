@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Regenerate the multi-version entries of the Mountable image catalog.
+"""Regenerate the multi-version and rolling entries of the image catalog.
 
 Usage:
-    update_catalog.py [--only GROUP[,GROUP...]] [--jobs N] [--timeout SEC]
+    update_catalog.py [--only NAME[,NAME...]] [--jobs N] [--timeout SEC]
                       [--dry-run] [CATALOG]
 
-For each distribution it knows (see GROUPS at the end of this file) the
+For each distribution it knows (see GROUPS) the
 script reads the release directories and checksum files on the publisher's
 servers or an official mirror and rewrites that distribution's entries so
 that every edition and architecture lists
@@ -13,23 +13,33 @@ that every edition and architecture lists
   * the newest release, and
   * the five newest major or long-term-support releases.
 
-Checksums always come from the publisher's own checksum files. Sizes come
+Checksums come from the publisher's own checksum files. Sizes come
 from those files or a HEAD request, and "mode" from the boot signature in the
 image's first sector. End-of-life dates for the descriptions of older
 releases come from endoflife.date.
 
-Entries of distributions the script does not know are left untouched, and so
-are those of a distribution whose servers could not be read. Hand-written
-descriptions are kept for releases that are already in the catalog. Run
-check_catalog.py --online afterwards.
+It also refreshes the rolling images (see ROLLING): single entries whose
+publisher replaces the file at every build. Such an entry is rewritten in
+place when its file or checksum changed, and only if the new file then passes
+the online check of check_catalog.py. Where a publisher lists no SHA-256, a
+new file is downloaded, checked against the digest that is published and
+hashed. --only takes the ids of rolling images as well as group names.
+
+Entries the script does not know are left untouched, and so are those of a
+distribution whose servers could not be read; the exit status is then 1.
+Hand-written descriptions are kept for releases that are already in the
+catalog. Run check_catalog.py --online afterwards.
 """
 
 import argparse
 import concurrent.futures
 import datetime
+import email.utils
+import hashlib
 import json
 import os
 import re
+import struct
 import sys
 import time
 import urllib.error
@@ -90,6 +100,19 @@ def listing(url):
         if href not in names:
             names.append(href)
     return names
+
+
+def head(url):
+    """Return (headers, final URL) of url, following redirects."""
+    error = None
+    for attempt in range(4):
+        try:
+            with check_catalog._open(url, TIMEOUT, method="HEAD") as response:
+                return response.headers, response.geturl()
+        except (urllib.error.URLError, OSError) as exc:
+            error = exc
+        time.sleep(2 * (attempt + 1))
+    raise SourceError(f"cannot read {url}: {error}")
 
 
 def checksums(url):
@@ -302,14 +325,19 @@ def _ubuntu_tree(root, subdir, editions, flavour):
         raise SourceError(f"no releases listed at {root}")
     all_series = sorted(series_dirs, reverse=True)
     wanted = [s for s in all_series if _ubuntu_is_lts(s)][:MAJORS_KEPT + 2]
-    if all_series[0] not in wanted:
-        wanted.insert(0, all_series[0])
+    # Interim releases newer than the newest LTS. Only the newest one that has
+    # images is listed: the directory of the series in development appears
+    # months before its release and stays empty until then.
+    interim = [s for s in all_series if not wanted or s > wanted[0]]
     main_eol = eol_dates("ubuntu")
 
     found = []
-    for series in wanted:
+    interim_found = False
+    for series in interim + wanted:
         cycle = "%02d.%02d" % series
         lts = _ubuntu_is_lts(series)
+        if not lts and interim_found:
+            continue
         if flavour:   # flavours are supported for three years (LTS) or nine months
             year, month = 2000 + series[0], series[1]
             eol = (datetime.date(year + 3, month, 30) if lts
@@ -340,6 +368,7 @@ def _ubuntu_tree(root, subdir, editions, flavour):
                         base_url + filename, sha, major=lts, eol=eol)
             if hits:
                 found.extend(hits.values())
+                interim_found = interim_found or not lts
                 break
     return found
 
@@ -558,6 +587,227 @@ GROUPS = {   # group name shown in the app -> resolver
 
 
 # --------------------------------------------------------------------------
+# Rolling images
+#
+# Single entries whose publisher replaces the file at every build, either
+# under the same URL or by deleting the previous one. A resolver returns what
+# is published now, as a dict with
+#   version, url, sha256
+# and optionally size and unpacked_size. Where the publisher lists no
+# SHA-256, sha256 is None and "verify" holds (algorithm, hex digest): the file
+# is then downloaded once per new URL, checked against that digest and hashed
+# here.
+
+def one_checksum(url, pattern):
+    """(name, sha256) of the newest file in a checksum file matching pattern."""
+    sums, _sizes = checksums(url)
+    names = sorted((name for name in sums if re.fullmatch(pattern, name)), key=version_key)
+    if not names:
+        raise SourceError(f"no checksum for {pattern} in {url}")
+    return names[-1], sums[names[-1]]
+
+
+def latest_tag(repository):
+    """Version of the newest GitHub release of repository, without a leading v."""
+    _headers, final = head(f"https://github.com/{repository}/releases/latest")
+    match = re.search(r"/releases/tag/v?([^/]+)$", final)
+    if not match:
+        raise SourceError(f"no release found for {repository}")
+    return match.group(1)
+
+
+def tumbleweed():
+    root = "https://download.opensuse.org/tumbleweed/iso/"
+    # The -Current file names the snapshot it points to. The snapshot's own
+    # URL is used so that a superseded entry fails at once with a 404.
+    name, sha256 = one_checksum(
+        root + "openSUSE-Tumbleweed-DVD-x86_64-Current.iso.sha256",
+        r"openSUSE-Tumbleweed-DVD-x86_64-Snapshot\d+-Media\.iso")
+    return {"version": re.search(r"Snapshot(\d+)", name).group(1),
+            "url": root + name, "sha256": sha256}
+
+
+def bazzite():
+    url = "https://download.bazzite.gg/bazzite-stable-live-amd64.iso"
+    _name, sha256 = one_checksum(url + "-CHECKSUM", r"bazzite-stable-live-amd64\.iso")
+    headers, _final = head(url)
+    try:
+        built = email.utils.parsedate_to_datetime(headers.get("Last-Modified", ""))
+    except (TypeError, ValueError):
+        raise SourceError(f"no Last-Modified date for {url}")
+    return {"version": built.strftime("%Y-%m-%d"), "url": url, "sha256": sha256}
+
+
+def dietpi(board):
+    def resolver():
+        name = f"DietPi_{board}-ARMv8-Trixie.img.xz"
+        url = "https://dietpi.com/downloads/images/" + name
+        _name, sha256 = one_checksum(url + ".sha256", re.escape(name))
+        return {"version": latest_tag("MichaIng/DietPi"), "url": url, "sha256": sha256}
+    return resolver
+
+
+def recalbox(board):
+    def resolver():
+        page = "https://upgrade.recalbox.com/latest/rpi-imager/os_list_imagingutility_recalbox.json"
+        try:
+            for item in json.loads(fetch(page) or "")["os_list"]:
+                if f"/{board}/" in item["url"]:
+                    version = re.search(r"Recalbox (\d+(?:\.\d+)*)", item.get("description", ""))
+                    return {"version": version.group(1) if version else item["release_date"],
+                            "url": item["url"], "sha256": item["image_download_sha256"],
+                            "size": int(item["image_download_size"]),
+                            "unpacked_size": int(item["extract_size"])}
+        except (ValueError, KeyError, TypeError) as exc:
+            raise SourceError(f"cannot read {page}: {exc!r}")
+        raise SourceError(f"no {board} image in {page}")
+    return resolver
+
+
+def artix():
+    root = "https://iso.artixlinux.org/iso/"
+    name, sha256 = one_checksum(root + "sha256sums", r"artix-plasma-openrc-\d+-x86_64\.iso")
+    return {"version": re.search(r"-(\d+)-x86_64", name).group(1),
+            "url": root + name, "sha256": sha256}
+
+
+def kde_neon():
+    root = "https://files.kde.org/neon/images/desk/user/"
+    builds = sorted(name[:-1] for name in listing(root) if re.fullmatch(r"\d{8}-\d{4}/", name))
+    if not builds:
+        raise SourceError(f"no builds listed in {root}")
+    build = builds[-1]
+    name = f"neon-user-desk-{build}.iso"
+    _name, sha256 = one_checksum(f"{root}{build}/neon-user-desk-{build}.sha256sum", re.escape(name))
+    return {"version": build, "url": f"{root}{build}/{name}", "sha256": sha256}
+
+
+def armbian():
+    root = "https://dl.armbian.com/rpi4b/archive/"
+    names = sorted((name for name in listing(root) if re.fullmatch(
+        r"Armbian_[\d.]+_Rpi4b_trixie_current_[\d.]+_minimal\.img\.xz", name)), key=version_key)
+    if not names:
+        raise SourceError(f"no minimal image listed in {root}")
+    name, sha256 = one_checksum(root + names[-1] + ".sha", re.escape(names[-1]))
+    return {"version": name.split("_")[1], "url": root + name, "sha256": sha256}
+
+
+def chromeos_flex():
+    page = "https://dl.google.com/dl/edgedl/chromeos/recovery/cloudready_recovery2.json"
+    try:
+        for item in json.loads(fetch(page) or ""):
+            if item["channel"] == "STABLE":
+                return {"version": f"{item['chrome_version'].split('.')[0]} ({item['version']})",
+                        "url": item["url"], "sha256": None, "verify": ("sha1", item["sha1"]),
+                        "size": int(item["zipfilesize"]), "unpacked_size": int(item["filesize"])}
+    except (ValueError, KeyError, TypeError) as exc:
+        raise SourceError(f"cannot read {page}: {exc!r}")
+    raise SourceError(f"no stable image in {page}")
+
+
+ROLLING = {   # image id -> resolver
+    "opensuse-tumbleweed": tumbleweed,
+    "artix-plasma": artix,
+    "kde-neon": kde_neon,
+    "bazzite": bazzite,
+    "dietpi-rpi234": dietpi("RPi234"),
+    "dietpi-rpi5": dietpi("RPi5"),
+    "recalbox-rpi4": recalbox("rpi4_64"),
+    "recalbox-rpi5": recalbox("rpi5_64"),
+    "armbian-rpi-minimal": armbian,
+    "chromeos-flex": chromeos_flex,
+}
+
+
+def downloaded_sha256(url, algorithm, expected):
+    """Download url, check it against a published digest, return its SHA-256."""
+    published, sha256 = hashlib.new(algorithm), hashlib.sha256()
+    try:
+        with check_catalog._open(url, max(TIMEOUT, 120.0)) as response:
+            while True:
+                chunk = response.read(1024 * 1024)
+                if not chunk:
+                    break
+                published.update(chunk)
+                sha256.update(chunk)
+    except (urllib.error.URLError, OSError) as exc:
+        raise SourceError(f"cannot download {url}: {exc}")
+    if published.hexdigest() != expected.lower():
+        raise SourceError(f"{url} does not match its published {algorithm}")
+    return sha256.hexdigest()
+
+
+def xz_unpacked_size(url, size):
+    """Unpacked size of the .xz file at url, read from the index of each stream."""
+    def number(data, position):
+        value = shift = 0
+        while True:
+            byte = data[position]
+            position += 1
+            value |= (byte & 0x7F) << shift
+            shift += 7
+            if not byte & 0x80:
+                return value, position
+
+    total, end = 0, size
+    try:
+        while end > 0:
+            footer = check_catalog._read_range(url, TIMEOUT, end - 12, 12)
+            if footer[10:12] != b"YZ":
+                if footer[8:12] == b"\0\0\0\0":   # padding between streams
+                    end -= 4
+                    continue
+                raise ValueError("xz stream footer not found")
+            index_size = (struct.unpack("<I", footer[4:8])[0] + 1) * 4
+            index = check_catalog._read_range(url, TIMEOUT, end - 12 - index_size, index_size)
+            if index[:1] != b"\0":
+                raise ValueError("xz index not found")
+            records, position = number(index, 1)
+            blocks = 0
+            for _ in range(records):
+                unpadded, position = number(index, position)
+                unpacked, position = number(index, position)
+                blocks += (unpadded + 3) & ~3
+                total += unpacked
+            end -= 12 + index_size + blocks + 12   # footer, index, blocks, header
+    except (urllib.error.URLError, OSError, ValueError, IndexError, struct.error) as exc:
+        raise SourceError(f"cannot read the xz index of {url}: {exc}")
+    return total
+
+
+def refresh(entry, found):
+    """Return entry brought up to date with what its resolver found.
+
+    The entry itself is returned if nothing changed. A new file that does not
+    pass the online check raises SourceError, so the old entry is kept.
+    """
+    if found["url"] == entry["url"] and found["sha256"] in (None, entry["sha256"]):
+        return entry
+    url = found["url"]
+    updated = dict(entry)
+    updated.update(version=found["version"], url=url, filename=url.rsplit("/", 1)[1])
+    if found.get("size"):
+        updated["size"] = found["size"]
+    else:
+        length = head(url)[0].get("Content-Length", "")
+        if not length.isdigit():
+            raise SourceError(f"no Content-Length for {url}")
+        updated["size"] = int(length)
+    updated["sha256"] = found["sha256"] or downloaded_sha256(url, *found["verify"])
+    if "unpacked_size" in entry:
+        if found.get("unpacked_size"):
+            updated["unpacked_size"] = found["unpacked_size"]
+        elif entry["compression"] == "xz":
+            updated["unpacked_size"] = xz_unpacked_size(url, updated["size"])
+        else:
+            del updated["unpacked_size"]
+    problems = check_catalog.check_with_retries(updated, TIMEOUT, 2)
+    if problems:
+        raise SourceError("; ".join(problems))
+    return updated
+
+
+# --------------------------------------------------------------------------
 # Building entries
 
 def select(candidates):
@@ -723,9 +973,10 @@ def merge(images, group, entries):
 
 def main(argv=None):
     global TIMEOUT
-    parser = argparse.ArgumentParser(description="Regenerate multi-version catalog entries.")
+    parser = argparse.ArgumentParser(description="Regenerate multi-version and rolling catalog entries.")
     parser.add_argument("catalog", nargs="?", default=check_catalog.DEFAULT_CATALOG)
-    parser.add_argument("--only", help="comma-separated group names to update (default: all)")
+    parser.add_argument("--only", help="comma-separated group names and rolling image ids to update "
+                                       "(default: all)")
     parser.add_argument("--jobs", type=int, default=8, help="parallel connections (default: 8)")
     parser.add_argument("--timeout", type=float, default=TIMEOUT)
     parser.add_argument("--dry-run", action="store_true", help="report changes without writing")
@@ -737,9 +988,9 @@ def main(argv=None):
     wanted = None
     if args.only:
         wanted = {name.strip().lower() for name in args.only.split(",")}
-        unknown = wanted - {name.lower() for name in GROUPS}
+        unknown = wanted - {name.lower() for name in GROUPS} - set(ROLLING)
         if unknown:
-            parser.error("unknown group: " + ", ".join(sorted(unknown)))
+            parser.error("unknown group or image: " + ", ".join(sorted(unknown)))
 
     def log(message):
         print(message, flush=True)
@@ -764,6 +1015,28 @@ def main(argv=None):
         images = merge(images, group, entries)
         families = {entry["family"] for entry in entries}
         log(f"  {len(entries)} images in {len(families)} editions")
+
+    images = list(images)
+    positions = {entry["id"]: index for index, entry in enumerate(images)}
+    for image_id, resolver in ROLLING.items():
+        if wanted is not None and image_id not in wanted:
+            continue
+        log(f"{image_id}:")
+        if image_id not in positions:
+            log("  not in the catalog")
+            continue
+        entry = images[positions[image_id]]
+        try:
+            updated = refresh(entry, resolver())
+        except SourceError as exc:
+            log(f"  left unchanged: {exc}")
+            failed = True
+            continue
+        if updated is entry:
+            log(f"  up to date ({entry['version']})")
+        else:
+            images[positions[image_id]] = updated
+            log(f"  {entry['version']} -> {updated['version']}")
 
     if json.dumps(images, sort_keys=True) != before:
         catalog["images"] = images
