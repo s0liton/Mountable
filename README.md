@@ -56,6 +56,8 @@ To remove it:
 
 Removing the app leaves your images in `/srv/mountable`.
 
+## Image Catalog
+The app includes an constantly updated catalog of images and Live CDs for you to put straight to your CP0. The catalog is checked daily for dead links, and I frequently add new images as I find them. Feel free to open an issue to suggest an image!
 ## Use
 
 You will need to switch your Cardputer Zero into USB device mode. If you look at the USB-A port
