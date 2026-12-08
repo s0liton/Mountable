@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-12-07",
+  "updated": "2026-12-08",
   "categories": [
     {
       "id": "linux",
@@ -4396,16 +4396,16 @@
     {
       "id": "opensuse-tumbleweed",
       "name": "openSUSE Tumbleweed",
-      "version": "20261205",
+      "version": "20261206",
       "category": "linux",
       "arch": "x86_64",
       "description": "Rolling openSUSE release with current packages; offline DVD installer",
       "homepage": "https://get.opensuse.org/tumbleweed/",
       "publisher": "openSUSE Project",
-      "url": "https://download.opensuse.org/tumbleweed/iso/openSUSE-Tumbleweed-DVD-x86_64-Snapshot20261205-Media.iso",
-      "filename": "openSUSE-Tumbleweed-DVD-x86_64-Snapshot20261205-Media.iso",
+      "url": "https://download.opensuse.org/tumbleweed/iso/openSUSE-Tumbleweed-DVD-x86_64-Snapshot20261206-Media.iso",
+      "filename": "openSUSE-Tumbleweed-DVD-x86_64-Snapshot20261206-Media.iso",
       "size": 4657774592,
-      "sha256": "79ac2a9bacae2af8334c56ec1c7052cb223c135d4bb95d366316debdec7f0e69",
+      "sha256": "b8ac684beda0c0cee8a0293c39118886fa0ead211384f17147d8237636d6c0df",
       "compression": null,
       "mode": "disk"
     },
