@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-12-10",
+  "updated": "2026-12-11",
   "categories": [
     {
       "id": "linux",
@@ -8919,16 +8919,16 @@
     {
       "id": "chromeos-flex",
       "name": "ChromeOS Flex",
-      "version": "158 (16868.37.0)",
+      "version": "158 (16868.39.0)",
       "category": "alternative",
       "arch": "x86_64",
       "description": "Google's ChromeOS for PCs and Macs; USB installer with live trial, stable channel",
       "homepage": "https://chromeos.google/products/chromeos-flex/",
       "publisher": "Google",
-      "url": "https://dl.google.com/dl/edgedl/chromeos/recovery/chromeos_16868.37.0_reven_recovery_stable-channel_RevenMPKeys-v11.bin.zip",
-      "filename": "chromeos_16868.37.0_reven_recovery_stable-channel_RevenMPKeys-v11.bin.zip",
-      "size": 1355760331,
-      "sha256": "55a0674e5594ea7f38594113567e96caf1231e143f8aab0e47cf9d56a5dff439",
+      "url": "https://dl.google.com/dl/edgedl/chromeos/recovery/chromeos_16868.39.0_reven_recovery_stable-channel_RevenMPKeys-v11.bin.zip",
+      "filename": "chromeos_16868.39.0_reven_recovery_stable-channel_RevenMPKeys-v11.bin.zip",
+      "size": 1357594618,
+      "sha256": "fe176395e4f0cae4143a74bcda4e856b7ecb40da446d6031bc8cc411f497e7c9",
       "compression": "zip",
       "unpacked_size": 9523261952,
       "mode": "disk"
