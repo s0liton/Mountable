@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-12-27",
+  "updated": "2026-12-28",
   "categories": [
     {
       "id": "linux",
@@ -4432,16 +4432,16 @@
     {
       "id": "opensuse-tumbleweed",
       "name": "openSUSE Tumbleweed",
-      "version": "20261226",
+      "version": "20261227",
       "category": "linux",
       "arch": "x86_64",
       "description": "Rolling openSUSE release with current packages; offline DVD installer",
       "homepage": "https://get.opensuse.org/tumbleweed/",
       "publisher": "openSUSE Project",
-      "url": "https://download.opensuse.org/tumbleweed/iso/openSUSE-Tumbleweed-DVD-x86_64-Snapshot20261226-Media.iso",
-      "filename": "openSUSE-Tumbleweed-DVD-x86_64-Snapshot20261226-Media.iso",
+      "url": "https://download.opensuse.org/tumbleweed/iso/openSUSE-Tumbleweed-DVD-x86_64-Snapshot20261227-Media.iso",
+      "filename": "openSUSE-Tumbleweed-DVD-x86_64-Snapshot20261227-Media.iso",
       "size": 4678746112,
-      "sha256": "24501e72573d08d4727b14977a3bce27c976f36ecfd46f50436fca9e257b577e",
+      "sha256": "9c440d6138bdd7337b53d6134c96b807b600d11b817bb1f1f2091bfb0db53370",
       "compression": null,
       "mode": "disk"
     },
@@ -8753,7 +8753,7 @@
     {
       "id": "dietpi-rpi234",
       "name": "DietPi (Pi 2/3/4)",
-      "version": "10.9",
+      "version": "10.10",
       "category": "raspberrypi",
       "arch": "aarch64",
       "description": "Minimal Debian 13 system with a software installer; Pi 2 v1.2, 3, 4 and Zero 2",
@@ -8761,8 +8761,8 @@
       "publisher": "DietPi",
       "url": "https://dietpi.com/downloads/images/DietPi_RPi234-ARMv8-Trixie.img.xz",
       "filename": "DietPi_RPi234-ARMv8-Trixie.img.xz",
-      "size": 215245268,
-      "sha256": "eb60e9b6afe90ee1173ed03cd9115c09da93b902a846d1ee25366f37ade56779",
+      "size": 214645432,
+      "sha256": "a4132df42c4758b79a388ebe2ece1dc9542f27182ad2f029e4e6362bc1d5372a",
       "compression": "xz",
       "unpacked_size": 1131413504,
       "mode": "disk"
@@ -8770,7 +8770,7 @@
     {
       "id": "dietpi-rpi5",
       "name": "DietPi (Pi 5)",
-      "version": "10.9",
+      "version": "10.10",
       "category": "raspberrypi",
       "arch": "aarch64",
       "description": "Minimal Debian 13 system with a software installer; Raspberry Pi 5",
@@ -8778,8 +8778,8 @@
       "publisher": "DietPi",
       "url": "https://dietpi.com/downloads/images/DietPi_RPi5-ARMv8-Trixie.img.xz",
       "filename": "DietPi_RPi5-ARMv8-Trixie.img.xz",
-      "size": 216490708,
-      "sha256": "7ddad0940dcfbf123db52a80797f8055c7c92073b0c8cabc395e1ab6ebb6cd23",
+      "size": 214272144,
+      "sha256": "90cd6d36feebb53da82911c1f9124bff4c16a1810a755eb795003494cea872a5",
       "compression": "xz",
       "unpacked_size": 1131413504,
       "mode": "disk"
