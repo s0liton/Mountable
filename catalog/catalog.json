@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-12-30",
+  "updated": "2026-12-31",
   "categories": [
     {
       "id": "linux",
@@ -4432,16 +4432,16 @@
     {
       "id": "opensuse-tumbleweed",
       "name": "openSUSE Tumbleweed",
-      "version": "20261228",
+      "version": "20261229",
       "category": "linux",
       "arch": "x86_64",
       "description": "Rolling openSUSE release with current packages; offline DVD installer",
       "homepage": "https://get.opensuse.org/tumbleweed/",
       "publisher": "openSUSE Project",
-      "url": "https://download.opensuse.org/tumbleweed/iso/openSUSE-Tumbleweed-DVD-x86_64-Snapshot20261228-Media.iso",
-      "filename": "openSUSE-Tumbleweed-DVD-x86_64-Snapshot20261228-Media.iso",
-      "size": 4678746112,
-      "sha256": "77b7276c4d6f80a3a442a80594c1d2945d845333d0ba06d7ffa0a37d43f6fbf9",
+      "url": "https://download.opensuse.org/tumbleweed/iso/openSUSE-Tumbleweed-DVD-x86_64-Snapshot20261229-Media.iso",
+      "filename": "openSUSE-Tumbleweed-DVD-x86_64-Snapshot20261229-Media.iso",
+      "size": 4681891840,
+      "sha256": "d7406ba057177746446d54f48e332772efdc545b5d39a666f4ba0510fb444e51",
       "compression": null,
       "mode": "disk"
     },
@@ -8923,18 +8923,18 @@
     {
       "id": "armbian-rpi-minimal",
       "name": "Armbian Minimal (Pi)",
-      "version": "26.11.3",
+      "version": "26.11.11",
       "category": "raspberrypi",
       "arch": "aarch64",
       "description": "Minimal Debian 13 command-line system with Armbian tooling; Pi 3, 4 and 5",
       "homepage": "https://www.armbian.com/rpi4b/",
       "publisher": "Armbian",
-      "url": "https://dl.armbian.com/rpi4b/archive/Armbian_26.11.3_Rpi4b_trixie_current_6.18.65_minimal.img.xz",
-      "filename": "Armbian_26.11.3_Rpi4b_trixie_current_6.18.65_minimal.img.xz",
-      "size": 235366368,
-      "sha256": "71486b4cbb469d9ffca4b1518893566910b5750bd44d3212f3c0bd73840cc610",
+      "url": "https://dl.armbian.com/rpi4b/archive/Armbian_26.11.11_Rpi4b_trixie_current_7.3.10_minimal.img.xz",
+      "filename": "Armbian_26.11.11_Rpi4b_trixie_current_7.3.10_minimal.img.xz",
+      "size": 279896816,
+      "sha256": "39a8e8552d24275d840d19dc68dbc42042cee6766a9ec65dd7c2f891418c47b4",
       "compression": "xz",
-      "unpacked_size": 1958739968,
+      "unpacked_size": 2118123520,
       "mode": "disk"
     },
     {
